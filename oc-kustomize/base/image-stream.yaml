@@ -1,0 +1,10 @@
+apiVersion: image.openshift.io/v1
+kind: ImageStream
+metadata:
+  name: bob-todo-app
+  namespace: zdravkovicmarko-dev
+  labels:
+    app: todo-db
+spec:
+  lookupPolicy:
+    local: true

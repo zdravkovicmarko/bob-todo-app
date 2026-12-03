@@ -1,0 +1,27 @@
+apiVersion: build.openshift.io/v1
+kind: BuildConfig
+metadata:
+  name: bob-todo-app
+  namespace: zdravkovicmarko-dev
+  labels:
+    app: todo-db
+spec:
+  source:
+    type: Git
+    git:
+      uri: https://github.com/zdravkovicmarko/bob-todo-app.git
+      ref: main
+  strategy:
+    type: Docker
+    dockerStrategy:
+      dockerfilePath: Dockerfile
+  output:
+    to:
+      kind: ImageStreamTag
+      name: bob-todo-app:latest
+  triggers:
+    - type: GitHub
+      github:
+        secretReference:
+          name: bob-todo-app-webhook-secret
+    - type: ConfigChange

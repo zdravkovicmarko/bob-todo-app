@@ -1,22 +1,34 @@
+# Deployment for the bob-todo-app.
+#
+# Pod label is app: todo-db so the existing Service (todo-svc, selector: app: todo-db)
+# and Route (todo-db) pick it up without any changes to those live cluster resources.
+#
+# The image-change trigger annotation causes OpenShift to automatically roll out a
+# new pod whenever the ImageStream tag bob-todo-app:latest is updated by a build.
 apiVersion: apps/v1
 kind: Deployment
 metadata:
   name: bob-todo-app
   namespace: zdravkovicmarko-dev
   labels:
-    app: bob-todo-app
+    app: todo-db
+  annotations:
+    # Trigger a rollout whenever the ImageStream tag is updated
+    image.openshift.io/triggers: >-
+      [{"from":{"kind":"ImageStreamTag","name":"bob-todo-app:latest","namespace":"zdravkovicmarko-dev"},"fieldPath":"spec.template.spec.containers[?(@.name==\"bob-todo-app\")].image","paused":"false"}]
 spec:
   replicas: 1
   selector:
     matchLabels:
-      app: bob-todo-app
+      app: todo-db
   template:
     metadata:
       labels:
-        app: bob-todo-app
+        app: todo-db
     spec:
       containers:
         - name: bob-todo-app
+          # Resolved at deploy-time by the ImageStream trigger above
           image: image-registry.openshift-image-registry.svc:5000/zdravkovicmarko-dev/bob-todo-app:latest
           ports:
             - containerPort: 3000
