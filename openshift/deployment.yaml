@@ -1,0 +1,57 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: bob-todo-app
+  namespace: zdravkovicmarko-dev
+  labels:
+    app: bob-todo-app
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: bob-todo-app
+  template:
+    metadata:
+      labels:
+        app: bob-todo-app
+    spec:
+      containers:
+        - name: bob-todo-app
+          image: image-registry.openshift-image-registry.svc:5000/zdravkovicmarko-dev/bob-todo-app:latest
+          ports:
+            - containerPort: 3000
+              protocol: TCP
+          env:
+            - name: PORT
+              value: "3000"
+            - name: NODE_ENV
+              value: "production"
+          envFrom:
+            - secretRef:
+                name: bob-todo-app-cloudant
+          resources:
+            requests:
+              cpu: 50m
+              memory: 128Mi
+            limits:
+              cpu: 250m
+              memory: 256Mi
+          readinessProbe:
+            httpGet:
+              path: /api/health
+              port: 3000
+            initialDelaySeconds: 5
+            periodSeconds: 10
+          livenessProbe:
+            httpGet:
+              path: /api/health
+              port: 3000
+            initialDelaySeconds: 15
+            periodSeconds: 20
+          securityContext:
+            allowPrivilegeEscalation: false
+            runAsNonRoot: true
+            capabilities:
+              drop: ["ALL"]
+            seccompProfile:
+              type: RuntimeDefault
