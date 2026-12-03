@@ -1,6 +1,12 @@
 # Bob Todo App
 
-A single-page to-do application backed by IBM Cloudant. Built with vanilla HTML/CSS/JS (frontend) and Node.js/Express (backend API). Deployed to OpenShift with a full CI/CD pipeline — every push to `main` triggers an automatic build and re-deploy.
+A single-page to-do application backed by IBM Cloudant. Built with vanilla HTML/CSS/JS (frontend) and Node.js/Express (backend API). Every push to `main` automatically builds and deploys via OpenShift CI/CD.
+
+## 🌐 Live App
+
+**[https://todo-db-zdravkovicmarko-dev.apps.rm1.0a51.p1.openshiftapps.com](https://todo-db-zdravkovicmarko-dev.apps.rm1.0a51.p1.openshiftapps.com)**
+
+---
 
 ## Features
 
@@ -10,10 +16,6 @@ A single-page to-do application backed by IBM Cloudant. Built with vanilla HTML/
 - Colour-coded priority stripes and overdue date highlighting
 - All data persisted to IBM Cloudant (NoSQL)
 
-## Live URL
-
-**[https://todo-db-zdravkovicmarko-dev.apps.rm1.0a51.p1.openshiftapps.com](https://todo-db-zdravkovicmarko-dev.apps.rm1.0a51.p1.openshiftapps.com)**
-
 ---
 
 ## Local Development
@@ -21,31 +23,21 @@ A single-page to-do application backed by IBM Cloudant. Built with vanilla HTML/
 ### Prerequisites
 
 - Node.js 16+
-- An IBM Cloud account with a Cloudant instance (IAM authentication)
 
 ### Setup
 
-1. Clone the repository:
-   ```bash
-   git clone https://github.com/zdravkovicmarko/bob-todo-app.git
-   cd bob-todo-app
-   ```
+```bash
+git clone https://github.com/zdravkovicmarko/bob-todo-app.git
+cd bob-todo-app
 
-2. Create a `.env` file (see `.env.example`):
-   ```
-   CLOUDANT_URL=<your-cloudant-url>
-   CLOUDANT_APIKEY=<your-cloudant-apikey>
-   CLOUDANT_DB_NAME=todo-db
-   PORT=3000
-   ```
+# Create .env from the example and fill in your Cloudant credentials
+cp .env.example .env
 
-3. Install dependencies and start:
-   ```bash
-   npm install
-   npm run dev
-   ```
+npm install
+npm run dev
+```
 
-4. Open [http://localhost:3000](http://localhost:3000)
+Open [http://localhost:3000](http://localhost:3000).
 
 ---
 
@@ -67,121 +59,66 @@ A single-page to-do application backed by IBM Cloudant. Built with vanilla HTML/
 
 ## Deploying to OpenShift (first time)
 
-The app uses **OpenShift BuildConfig** (Docker strategy) + **Kustomize** for config layering. The existing Route (`todo-db`) and Service (`todo-svc`) in the `zdravkovicmarko-dev` namespace are reused — no changes needed to those resources.
+The app targets the `zdravkovicmarko-dev` namespace. The existing Route (`todo-db`) and Service (`todo-svc`) are reused — no changes needed to those resources.
 
-### 1. Log in to OpenShift
+### One-time setup
 
 ```bash
 oc login <cluster-url> --token=<your-token>
 oc project zdravkovicmarko-dev
-```
 
-### 2. Create the Cloudant credentials secret
-
-Edit `openshift/secret.yaml` — replace the two placeholder values with real base64-encoded credentials:
-
-```bash
-echo -n 'https://your-cloudant-url' | base64   # → CLOUDANT_URL
-echo -n 'your-api-key'              | base64   # → CLOUDANT_APIKEY
-```
-
-Then apply:
-
-```bash
+# 1. Apply secrets (edit files first with your base64-encoded values)
 oc apply -f openshift/secret.yaml
-```
-
-> ⚠️ Never commit `secret.yaml` with real values. The file in the repo contains only placeholders.
-
-### 3. Create the GitHub webhook secret
-
-Pick a random secret string (keep it safe — you'll use it in GitHub too):
-
-```bash
-openssl rand -hex 20
-# → e.g. a3f8c1e2d4b7...
-```
-
-Base64-encode it and put it in `openshift/webhook-secret.yaml`:
-
-```bash
-echo -n 'your-chosen-secret' | base64   # → WebHookSecretKey
-```
-
-Then apply:
-
-```bash
 oc apply -f openshift/webhook-secret.yaml
-```
 
-### 4. Allow unauthenticated webhook calls (required by GitHub)
-
-```bash
+# 2. Allow GitHub webhook calls (unauthenticated)
 oc apply -f openshift/add-webhooks-unauth.yaml
-```
 
-### 5. Apply all manifests via Kustomize
-
-```bash
+# 3. Apply all manifests via Kustomize
 oc apply -k ./oc-kustomize/overlays/zdravkovicmarko-dev
-```
 
-This creates:
-- `ImageStream` — local image reference (`bob-todo-app:latest`)
-- `BuildConfig` — Docker build from the GitHub `main` branch → pushes to the ImageStream
-- `Deployment` — runs the app, with an ImageStream trigger for automatic re-deploys
-
-### 6. Trigger the first build manually
-
-```bash
+# 4. Trigger the first build
 oc start-build bob-todo-app --follow
 ```
 
-Watch the build log. When it completes, OpenShift automatically deploys the new image.
-
-### 7. Set up the GitHub webhook (automated CI/CD)
+### GitHub webhook (CI/CD)
 
 After the BuildConfig is applied, copy its webhook URL:
 
 ```bash
-oc describe bc/bob-todo-app | grep -A2 "GitHub"
-# or in the OpenShift console: Builds → bob-todo-app → Webhooks → GitHub → Copy URL with Secret
+oc describe bc/bob-todo-app | grep -A2 "Webhook GitHub"
 ```
 
-Then in GitHub:
-1. Go to **Settings → Webhooks → Add webhook**
-2. **Payload URL**: paste the webhook URL from above
-3. **Content type**: `application/json`
-4. **Secret**: the plain-text value you chose in step 3
-5. **Trigger**: Just the `push` event
-6. Click **Add webhook**
+In GitHub → **Settings → Webhooks → Add webhook**:
+- **Payload URL**: the URL from above (with your secret substituted for `<secret>`)
+- **Content type**: `application/json`
+- **Secret**: your plain-text webhook secret
 
-From now on, every `git push` to `main` triggers an automatic OpenShift build → ImageStream update → pod re-deploy.
+From then on, every `git push` to `main` triggers an automatic build and re-deploy.
 
 ---
 
 ## Project Structure
 
 ```
-├── public/                   # Static frontend (HTML, CSS, JS)
+├── public/                        # Static frontend (HTML, CSS, JS)
 ├── routes/
-│   └── todos.js              # Express router for /api/todos
+│   └── todos.js                   # Express router for /api/todos
 ├── oc-kustomize/
 │   ├── base/
 │   │   ├── kustomization.yaml
-│   │   ├── image-stream.yaml  # OpenShift ImageStream
-│   │   ├── build-config.yaml  # BuildConfig (Docker, GitHub source)
-│   │   └── deployment.yaml    # Deployment (uses app: todo-db label)
-│   └── overlays/
-│       └── zdravkovicmarko-dev/
-│           └── kustomization.yaml
+│   │   ├── image-stream.yaml      # OpenShift ImageStream
+│   │   ├── build-config.yaml      # BuildConfig (Docker, GitHub source)
+│   │   └── deployment.yaml        # Deployment (pod label: app: todo-db)
+│   └── overlays/zdravkovicmarko-dev/
+│       └── kustomization.yaml
 ├── openshift/
-│   ├── secret.yaml            # Cloudant credentials (placeholder — fill in & apply)
-│   ├── webhook-secret.yaml    # GitHub webhook secret (placeholder — fill in & apply)
-│   └── add-webhooks-unauth.yaml  # RBAC: allow GitHub webhook calls
-├── cloudant.js               # Cloudant client initialisation
-├── server.js                 # Express server entry point
-├── Dockerfile                # Container image definition
-├── .env.example              # Local environment variable template
+│   ├── secret.yaml                # Cloudant credentials
+│   ├── webhook-secret.yaml        # GitHub webhook secret
+│   └── add-webhooks-unauth.yaml   # RBAC for unauthenticated webhooks
+├── cloudant.js                    # Cloudant client initialisation
+├── server.js                      # Express server entry point
+├── Dockerfile
+├── .env.example
 └── README.md
 ```
